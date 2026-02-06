@@ -40,6 +40,167 @@ http://your-server:8080/v0/oauth/kiro
 - AWS Identity Center (IDC) 登录
 - 从 Kiro IDE 导入令牌
 
+## 管理 API：OAuth 配额
+
+管理 API 支持按 provider + account 查询 OAuth 配额。
+
+接口：
+- `GET /v0/management/oauth-quota?provider=<provider>&account=<oauth_account>`
+  - 返回运行时配额快照（通用格式）。
+- `GET /v0/management/oauth-quota/ui?provider=<provider>&account=<oauth_account>`
+  - 返回 UI 友好的配额数据，支持 `antigravity`、`codex`、`gemini-cli`、`github-copilot`。
+  - 其它 provider/模型会回退到对应 provider 格式，返回 `quota` 和 `model_quotas`。
+  - `antigravity` 可选 `project_id`，`gemini-cli` 在元数据缺失时需要 `project_id`。
+
+参数：
+- `provider`（必填）：OAuth provider 标识（如 `antigravity`、`codex`、`gemini-cli`、`github-copilot`、`qwen`）。
+- `account`（必填）：OAuth 账号标识（邮箱或用户名）。
+- `project_id`（可选）：`antigravity`/`gemini-cli` 的项目 ID 覆盖。
+
+通用响应字段：
+- `provider`、`account`、`auth_id`、`auth_index`、`format`、`data`。
+
+UI 友好格式：
+- `format=antigravity`：`{ projectId, groups[] }`
+- `format=codex`：`{ planType, windows[] }`
+- `format=gemini-cli`：`{ projectId, buckets[] }`
+- `format=github-copilot`：Copilot 使用信息，包含 `quota_snapshots`。
+- 其它 provider：`{ quota, model_quotas }`，且 `format=<provider>`。
+
+示例：
+
+```bash
+curl -sS -H "Authorization: Bearer <MANAGEMENT_KEY>" \
+  "http://127.0.0.1:8317/v0/management/oauth-quota/ui?provider=codex&account=user@example.com"
+```
+
+示例 JSON（codex）：
+
+```json
+{
+  "provider": "codex",
+  "account": "user@example.com",
+  "auth_id": "codex-user@example.com-plus.json",
+  "auth_index": "e43c0985bcd296bd",
+  "format": "codex",
+  "data": {
+    "planType": "plus",
+    "windows": [
+      {
+        "id": "five-hour",
+        "label": "Primary Window",
+        "labelKey": "codex_quota.primary_window",
+        "usedPercent": 0,
+        "resetLabel": "02-06 22:13"
+      },
+      {
+        "id": "weekly",
+        "label": "Secondary Window",
+        "labelKey": "codex_quota.secondary_window",
+        "usedPercent": 1,
+        "resetLabel": "02-11 10:30"
+      },
+      {
+        "id": "code-review-weekly",
+        "label": "Code Review Secondary Window",
+        "labelKey": "codex_quota.code_review_secondary_window",
+        "usedPercent": 0,
+        "resetLabel": "02-13 17:13"
+      }
+    ]
+  }
+}
+```
+
+示例 JSON（antigravity）：
+
+```json
+{
+  "provider": "antigravity",
+  "account": "user@example.com",
+  "auth_id": "antigravity-user@example.com.json",
+  "auth_index": "44f3f09d3439b6dd",
+  "format": "antigravity",
+  "data": {
+    "projectId": "example-project-id",
+    "groups": [
+      {
+        "id": "claude-gpt",
+        "label": "Claude/GPT",
+        "models": [
+          "claude-sonnet-4-5-thinking",
+          "claude-opus-4-5-thinking",
+          "claude-sonnet-4-5",
+          "gpt-oss-120b-medium"
+        ],
+        "remainingFraction": 1,
+        "resetTime": "2026-02-13T14:12:14Z"
+      },
+      {
+        "id": "gemini-3-pro",
+        "label": "Gemini 3 Pro",
+        "models": [
+          "gemini-3-pro-high",
+          "gemini-3-pro-low"
+        ],
+        "remainingFraction": 1,
+        "resetTime": "2026-02-13T14:12:14Z"
+      }
+    ]
+  }
+}
+```
+
+示例 JSON（github-copilot）：
+
+```json
+{
+  "provider": "github-copilot",
+  "account": "user",
+  "auth_id": "github-copilot-user.json",
+  "auth_index": "8fa794212445bb46",
+  "format": "github-copilot",
+  "data": {
+    "access_type_sku": "free_engaged_oss_quota",
+    "copilot_plan": "individual",
+    "quota_reset_date": "2026-03-01",
+    "quota_snapshots": {
+      "chat": {
+        "entitlement": 0,
+        "quota_remaining": 0,
+        "remaining": 0,
+        "percent_remaining": 100,
+        "quota_id": "chat",
+        "unlimited": true
+      },
+      "completions": {
+        "entitlement": 0,
+        "quota_remaining": 0,
+        "remaining": 0,
+        "percent_remaining": 100,
+        "quota_id": "completions",
+        "unlimited": true
+      },
+      "premium_interactions": {
+        "entitlement": 300,
+        "quota_remaining": 0,
+        "remaining": 0,
+        "percent_remaining": 80.03333333333333,
+        "quota_id": "premium_interactions",
+        "unlimited": false
+      }
+    }
+  }
+}
+```
+
+示例（其它 provider）：
+
+```bash
+curl -sS -H "Authorization: Bearer <MANAGEMENT_KEY>" \
+  "http://127.0.0.1:8317/v0/management/oauth-quota/ui?provider=qwen&account=user@example.com"
+```
+
 ## Docker 快速部署
 
 ### 一键部署
